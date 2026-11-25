@@ -48,14 +48,14 @@
         <dependency>
             <groupId>com.mysql</groupId>
             <artifactId>mysql-connector-j</artifactId>
-            <version>8.4.0</version>
+            <version>9.7.0</version>
         </dependency>
         <!-- 🟢 AGREGA ESTA LÍNEA PARA FORZAR LA VERSIÓN SEGURA DE PROTOBUF -->
-        <dependency>
-            <groupId>com.google.protobuf</groupId>
-            <artifactId>protobuf-java</artifactId>
-            <version>4.28.2</version>
-        </dependency>
+<!--        <dependency>-->
+<!--            <groupId>com.google.protobuf</groupId>-->
+<!--            <artifactId>protobuf-java</artifactId>-->
+<!--            <version>4.28.2</version>-->
+<!--        </dependency>-->
     </dependencies>
 
     <build>

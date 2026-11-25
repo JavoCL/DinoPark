@@ -111,4 +111,19 @@ public class EspecieDaoJson implements EspecieDao {
         // 3. Retornamos la lista combinada con todos los dinosaurios
         return listaUnificada;
     }
+
+    @Override
+    public void guardarEspecie(EspecieDinosaurio especie) throws Exception {
+
+    }
+
+    @Override
+    public void actualizarEspecie(EspecieDinosaurio especie) throws Exception {
+
+    }
+
+    @Override
+    public void borrarEspecie(EspecieDinosaurio especie) throws Exception {
+
+    }
 }
