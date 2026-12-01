@@ -85,37 +85,50 @@ public class EspecieDaoMysql implements EspecieDao {
 
     @Override
     public void actualizarEspecie(EspecieDinosaurio especie) throws SQLException {
-        String sql = "UPDATE especie_dinosaurio "
-                + "SET tipo = ?, nombre_especie = ?, periodo = ?, peso = ?, "
-                + "nivel_peligrosidad = ?, tipo_planta_preferida = ? "
-                + "WHERE id = ?";
 
-        try (Connection c = Conexion.conectar();
-             PreparedStatement stmt = c.prepareStatement(sql)) {
+        try (Connection c = Conexion.conectar()){
+            String sql = "UPDATE especie_dinosaurio "
+                    + "SET tipo = ?, nombre_especie = ?, periodo = ?, peso = ?, "
+                    + "nivel_peligrosidad = ?, tipo_planta_preferida = ? "
+                    + "WHERE id = ?";
+            PreparedStatement stmt = c.prepareStatement(sql);
 
-            asignarParametrosEspecie(stmt, especie);
+            //asignarParametrosEspecie(stmt, especie);
+            if (especie instanceof EspecieCarnivoro) {
+                stmt.setString(1, "Carnivoro");
+                stmt.setString(2, especie.getNombreEspecie());
+                stmt.setString(3, especie.getPeriodo());
+                stmt.setFloat(4, especie.getPeso());
+                stmt.setInt(5, ((EspecieCarnivoro)especie).getNivelPeligrosidad());
+                stmt.setNull(6, Types.VARCHAR);
+            } else if (especie instanceof EspecieHerbivoro) {
+                stmt.setString(1, "Herbivoro");
+                stmt.setString(2, especie.getNombreEspecie());
+                stmt.setString(3, especie.getPeriodo());
+                stmt.setFloat(4, especie.getPeso());
+                stmt.setNull(5, Types.INTEGER);
+                stmt.setString(6, ((EspecieHerbivoro)especie).getTipoPlantaPreferida());
+            }
+
             stmt.setInt(7, parsearId(especie.getId()));
 
-            int filasAfectadas = stmt.executeUpdate();
-            if (filasAfectadas == 0) {
-                throw new SQLException("No se encontró ninguna especie con ID " + especie.getId() + " para actualizar.");
-            }
+            stmt.executeUpdate();
         }
+
     }
 
     @Override
     public void borrarEspecie(EspecieDinosaurio especie) throws SQLException {
-        String sql = "DELETE FROM especie_dinosaurio WHERE id = ?";
+        try (Connection c = Conexion.conectar()){
 
-        try (Connection c = Conexion.conectar();
-             PreparedStatement stmt = c.prepareStatement(sql)) {
+            String sql = "DELETE FROM especie_dinosaurio WHERE id = ?";
+            PreparedStatement ps = c.prepareStatement(sql);
 
-            stmt.setInt(1, parsearId(especie.getId()));
+            ps.setInt(1, parsearId(especie.getId()));
 
-            int filasAfectadas = stmt.executeUpdate();
-            if (filasAfectadas == 0) {
-                throw new SQLException("No se encontró ninguna especie con ID " + especie.getId() + " para eliminar.");
-            }
+            int filasAfectadas = ps.executeUpdate();
+
+            c.close();
         }
     }
 

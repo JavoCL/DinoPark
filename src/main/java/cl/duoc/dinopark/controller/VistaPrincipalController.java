@@ -12,9 +12,7 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableColumn;
@@ -23,12 +21,11 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.cell.PropertyValueFactory;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Controlador principal para la vista unificada de DinoPark-Dex.
- * Gestiona la TableView central y el formulario dinámico lateral para
- * crear, actualizar y eliminar especies (carnívoras y herbívoras) en MariaDB.
+ * Gestiona la TableView central y el formulario lateral para crear,
+ * editar (cargar al formulario y actualizar) y eliminar especies en MariaDB.
  */
 public class VistaPrincipalController {
 
@@ -44,7 +41,7 @@ public class VistaPrincipalController {
     @FXML private TableColumn<EspecieDinosaurio, String> colCaracteristicas;
 
     // -------------------------------------------------------------------------------------------
-    // 2: COMPONENTES FXML - FORMULARIO DINÁMICO
+    // 2: COMPONENTES FXML - FORMULARIO Y BOTONES
 
     @FXML private ComboBox<String> cbTipo;
     @FXML private TextField txtCodigo;
@@ -56,34 +53,41 @@ public class VistaPrincipalController {
 
     @FXML private Label lbPeligrosidad;
     @FXML private Label lbPlantaPreferida;
-    @FXML private Button btnAgregarEspecie;
-    @FXML private Button btnActualizarEspecie;
+
+    @FXML private Button btnGuardarEspecie;
+    @FXML private Button btnActualizarEspecie; // En el FXML tiene el texto "## Editar especie"
     @FXML private Button btnEliminarEspecie;
+    @FXML private Button btnLimpiarFormulario;
     @FXML private Label lblMensaje;
 
     // -------------------------------------------------------------------------------------------
-    // 3: ATRIBUTOS DE LÓGICA Y GESTIÓN
+    // 3: ATRIBUTOS DE LÓGICA, PERSISTENCIA Y ESTADO DE EDICIÓN
 
     private ObservableList<EspecieDinosaurio> listaObservable;
     private GestorParque gestor;
     private EspecieDao especieDao;
 
+    // Guarda el ID de la especie que se está editando actualmente.
+    // Si es null -> el botón "Guardar especie" creará una especie nueva (INSERT).
+    // Si tiene valor -> el botón "Guardar especie" actualizará esa especie (UPDATE).
+    private String idEnEdicion = null;
+
     /**
-     * Método inicializador que se ejecuta automáticamente al cargar el FXML.
+     * Método inicializador que se ejecuta automáticamente al abrir la ventana.
      */
     @FXML
     public void initialize() {
         // -------------------------------------------------------------------------------------------
-        // 4: CONFIGURACIÓN INICIAL DE LA TABLA Y DATOS
+        // 4: CONFIGURACIÓN INICIAL DE LA TABLA, COMBOBOX Y CARGA DESDE BD
 
         gestor = GestorParque.getInstancia();
         especieDao = new EspecieDaoMysql();
 
-        // El ID es autoincremental en la BD: solo se muestra como referencia al seleccionar una fila
+        // El ID es autoincremental en MariaDB: el usuario no lo escribe a mano
         txtCodigo.setEditable(false);
         txtCodigo.setPromptText("Autogenerado");
 
-        // Mapeo de columnas de la TableView
+        // Enlazar cada columna de la TableView con los atributos del modelo
         colTipo.setCellValueFactory(cellData -> {
             EspecieDinosaurio especie = cellData.getValue();
             String tipoStr = (especie instanceof EspecieCarnivoro) ? "Carnívoro" : "Herbívoro";
@@ -94,112 +98,120 @@ public class VistaPrincipalController {
         colPeriodo.setCellValueFactory(new PropertyValueFactory<>("periodo"));
         colPeso.setCellValueFactory(new PropertyValueFactory<>("peso"));
 
+        // Columna dinámica que muestra la característica propia según la subclase
         colCaracteristicas.setCellValueFactory(cellData -> {
             EspecieDinosaurio especie = cellData.getValue();
             String caracteristica = "";
+
             if (especie instanceof EspecieCarnivoro) {
-                caracteristica = "Peligrosidad: " + ((EspecieCarnivoro)especie).getNivelPeligrosidad();
+                EspecieCarnivoro carnivoro = (EspecieCarnivoro) especie;
+                caracteristica = "Peligrosidad: " + carnivoro.getNivelPeligrosidad();
             } else if (especie instanceof EspecieHerbivoro) {
-                caracteristica = "Planta: " + ((EspecieHerbivoro)especie).getTipoPlantaPreferida();
+                EspecieHerbivoro herbivoro = (EspecieHerbivoro) especie;
+                caracteristica = "Planta: " + herbivoro.getTipoPlantaPreferida();
             }
+
             return new SimpleStringProperty(caracteristica);
         });
 
-        // Poblar ComboBox
+        // Cargar las opciones predefinidas en los ComboBox
         cbTipo.setItems(FXCollections.observableArrayList("Carnívoro", "Herbívoro"));
         cbPeriodo.setItems(FXCollections.observableArrayList("Triásico", "Jurásico", "Cretácico"));
         cbPeligrosidad.setItems(FXCollections.observableArrayList(1, 2, 3, 4, 5, 6, 7, 8, 9, 10));
 
-        // Ocultar campos específicos inicialmente
+        // Al iniciar, ocultamos los campos específicos hasta que el usuario elija un tipo
         actualizarCamposPorTipo(null);
 
-        // Inicializar lista observable y cargar datos desde MariaDB
+        // Conectar la lista observable a la tabla visual
         listaObservable = FXCollections.observableArrayList();
         tblEspecies.setItems(listaObservable);
 
-        // Listener: al seleccionar una fila en la tabla, carga sus datos en el formulario
-        tblEspecies.getSelectionModel().selectedItemProperty().addListener((obs, anterior, seleccionada) -> {
-            if (seleccionada != null) {
-                cargarEspecieEnFormulario(seleccionada);
-            }
-        });
-
+        // Cargar los registros existentes desde MariaDB al arrancar
         try {
             recargarTablaDesdeBD();
-            mostrarMensajeInfo("Sistema listo. Ingrese datos o seleccione una especie de la tabla.");
+            mostrarMensajeInfo("Sistema listo. Ingrese una nueva especie o seleccione una y presione Editar.");
         } catch (Exception e) {
             mostrarMensajeError("No se pudieron cargar los datos desde MariaDB: " + e.getMessage());
         }
     }
 
     /**
-     * Alterna la visibilidad de los campos específicos del formulario según el tipo seleccionado.
+     * Muestra u oculta los campos exclusivos según si el usuario elige Carnívoro o Herbívoro.
      */
     @FXML
     public void cambiarCategoria(ActionEvent event) {
         // -------------------------------------------------------------------------------------------
-        // 5: CAMBIO DINÁMICO DE CAMPOS (INTERFAZ)
+        // 5: CAMBIO DINÁMICO DE CAMPOS SEGÚN EL TIPO SELECCIONADO
 
         actualizarCamposPorTipo(cbTipo.getValue());
     }
 
     /**
-     * Valida, instancia y registra una nueva especie en MariaDB.
+     * Botón "++ Guardar especie" (onAction="#GuardarEspecie").
+     * Sirve tanto para INSERTAR una especie nueva como para ACTUALIZAR una especie cargada en edición.
      */
     @FXML
-    public void AgregarEspecie(ActionEvent event) {
+    public void GuardarEspecie(ActionEvent event) {
         // -------------------------------------------------------------------------------------------
-        // 6: CREAR ESPECIE (INSERT)
+        // 6: GUARDAR ESPECIE (INSERTAR NUEVA O ACTUALIZAR EXISTENTE)
 
         try {
-            // Para registros nuevos el ID es null (lo genera AUTO_INCREMENT)
-            EspecieDinosaurio nuevaEspecie = construirEspecieDesdeFormulario(null);
+            // Caso 1: NO hay un ID en edición -> creamos una especie nueva (INSERT)
+            if (idEnEdicion == null) {
+                EspecieDinosaurio nuevaEspecie = construirEspecieDesdeFormulario(null);
+                especieDao.guardarEspecie(nuevaEspecie);
 
-            especieDao.guardarEspecie(nuevaEspecie);
-            recargarTablaDesdeBD();
-            limpiarFormulario();
+                recargarTablaDesdeBD();
+                limpiarFormulario();
+                mostrarMensajeExito("¡Nueva especie registrada correctamente en MariaDB!");
 
-            mostrarMensajeExito("¡Especie registrada correctamente en MariaDB!");
+                // Caso 2: SÍ hay un ID en edición -> actualizamos ese registro en la BD (UPDATE)
+            } else {
+                String idActualizado = idEnEdicion;
+                EspecieDinosaurio especieActualizada = construirEspecieDesdeFormulario(idActualizado);
+                especieDao.actualizarEspecie(especieActualizada);
+
+                recargarTablaDesdeBD();
+                limpiarFormulario();
+                mostrarMensajeExito("¡Especie (ID " + idActualizado + ") actualizada correctamente en MariaDB!");
+            }
 
         } catch (DatoInvalidoException e) {
             mostrarMensajeError("Validación: " + e.getMessage());
         } catch (Exception e) {
-            mostrarMensajeError("Error al registrar en MariaDB: " + e.getMessage());
+            mostrarMensajeError("Error al guardar en MariaDB: " + e.getMessage());
         }
     }
 
     /**
-     * Valida y actualiza la especie seleccionada actualmente en la tabla.
+     * Botón "## Editar especie" (onAction="#ActualizarEspecie").
+     * Toma la especie seleccionada en la tabla y carga sus datos en el formulario para editarla.
      */
     @FXML
     public void ActualizarEspecie(ActionEvent event) {
         // -------------------------------------------------------------------------------------------
-        // 7: ACTUALIZAR ESPECIE (UPDATE)
+        // 7: CARGAR ESPECIE SELECCIONADA AL FORMULARIO PARA EDITAR
 
-        try {
-            EspecieDinosaurio seleccionada = tblEspecies.getSelectionModel().getSelectedItem();
-            if (seleccionada == null) {
-                throw new DatoInvalidoException("Debe seleccionar una especie de la tabla para actualizar.");
-            }
-
-            // Se conserva el ID del registro seleccionado
-            EspecieDinosaurio especieActualizada = construirEspecieDesdeFormulario(seleccionada.getId());
-
-            especieDao.actualizarEspecie(especieActualizada);
-            recargarTablaDesdeBD();
-            limpiarFormulario();
-
-            mostrarMensajeExito("¡Especie (ID " + seleccionada.getId() + ") actualizada correctamente!");
-
-        } catch (DatoInvalidoException e) {
-            mostrarMensajeError("Validación: " + e.getMessage());
-        } catch (Exception e) {
-            mostrarMensajeError("Error al actualizar en MariaDB: " + e.getMessage());
+        // 1. Verificar que el usuario haya seleccionado una fila en la tabla
+        EspecieDinosaurio seleccionada = tblEspecies.getSelectionModel().getSelectedItem();
+        if (seleccionada == null) {
+            mostrarMensajeError("Validación: Debe seleccionar una especie de la tabla antes de presionar Editar.");
+            return;
         }
+
+        // 2. Guardar el ID de la especie para activar el modo edición
+        idEnEdicion = seleccionada.getId();
+
+        // 3. Rellenar todos los campos del formulario con los datos actuales de la especie
+        cargarEspecieEnFormulario(seleccionada);
+
+        // 4. Avisar al usuario cómo finalizar la actualización
+        mostrarMensajeInfo("Editando especie ID " + idEnEdicion + ". Modifique los datos y presione 'Guardar especie'.");
     }
 
     /**
-     * Elimina de MariaDB la especie seleccionada en la tabla previa confirmación.
+     * Botón "-- Eliminar especie" (onAction="#EliminarEspecie").
+     * Elimina directamente de MariaDB la especie seleccionada en la tabla.
      */
     @FXML
     public void EliminarEspecie(ActionEvent event) {
@@ -216,11 +228,11 @@ public class VistaPrincipalController {
             // 2. Eliminar el registro en la base de datos mediante el DAO
             especieDao.borrarEspecie(seleccionada);
 
-            // 3. Refrescar la tabla y limpiar el formulario
+            // 3. Refrescar la tabla y limpiar el formulario (también sale del modo edición)
             recargarTablaDesdeBD();
             limpiarFormulario();
 
-            // 4. Mostrar confirmación en el mensaje de la ventana
+            // 4. Confirmar el borrado en la etiqueta de mensajes
             mostrarMensajeExito("¡Especie (ID " + seleccionada.getId() + ") eliminada correctamente!");
 
         } catch (DatoInvalidoException e) {
@@ -230,21 +242,41 @@ public class VistaPrincipalController {
         }
     }
 
-    // -------------------------------------------------------------------------------------------
-    // 9: MÉTODOS AUXILIARES
+    /**
+     * Botón "Limpiar formulario" (onAction="#LimpiarFormulario").
+     * Vacía todos los campos y cancela el modo edición si había una especie cargada.
+     */
+    @FXML
+    public void LimpiarFormulario(ActionEvent event) {
+        // -------------------------------------------------------------------------------------------
+        // 9: ACCIÓN DEL BOTÓN LIMPIAR FORMULARIO
 
+        limpiarFormulario();
+        mostrarMensajeInfo("Formulario limpio. Listo para ingresar una nueva especie.");
+    }
+
+    // -------------------------------------------------------------------------------------------
+    // 10: MÉTODOS AUXILIARES (VALIDACIÓN, CARGA AL FORMULARIO, REFRESCO Y MENSAJES)
+
+    /**
+     * Lee los campos del formulario, valida los datos y crea el objeto Carnívoro o Herbívoro.
+     * Si idExistente es null crea una instancia nueva; si tiene valor conserva ese ID para actualizar.
+     */
     private EspecieDinosaurio construirEspecieDesdeFormulario(String idExistente) throws DatoInvalidoException {
+        // 1. Validar tipo de especie
         String tipo = cbTipo.getValue();
         if (tipo == null || tipo.isEmpty()) {
             throw new DatoInvalidoException("Debe seleccionar un tipo de especie (Carnívoro o Herbívoro).");
         }
 
+        // 2. Validar nombre y período
         String nombreEspecie = txtNombreEspecie.getText();
         String periodo = cbPeriodo.getValue();
         if (nombreEspecie == null || nombreEspecie.trim().isEmpty() || periodo == null) {
             throw new DatoInvalidoException("El nombre de la especie y el período son obligatorios.");
         }
 
+        // 3. Validar y convertir el peso a float
         String pesoStr = txtPeso.getText();
         if (pesoStr == null || pesoStr.trim().isEmpty()) {
             throw new DatoInvalidoException("El campo peso no puede estar vacío.");
@@ -260,14 +292,18 @@ public class VistaPrincipalController {
             throw new DatoInvalidoException("El peso ingresado tiene un formato inválido (debe ser un número).");
         }
 
+        // 4. Instanciar según el tipo elegido (polimorfismo)
         if ("Carnívoro".equals(tipo)) {
             Integer peligrosidad = cbPeligrosidad.getValue();
             if (peligrosidad == null) {
                 throw new DatoInvalidoException("Debe seleccionar un nivel de peligrosidad para el carnívoro.");
             }
-            return (idExistente == null)
-                    ? new EspecieCarnivoro(nombreEspecie.trim(), periodo, peso, peligrosidad)
-                    : new EspecieCarnivoro(idExistente, nombreEspecie.trim(), periodo, peso, peligrosidad);
+
+            if (idExistente == null) {
+                return new EspecieCarnivoro(nombreEspecie.trim(), periodo, peso, peligrosidad);
+            } else {
+                return new EspecieCarnivoro(idExistente, nombreEspecie.trim(), periodo, peso, peligrosidad);
+            }
         }
 
         if ("Herbívoro".equals(tipo)) {
@@ -275,35 +311,46 @@ public class VistaPrincipalController {
             if (plantaPreferida == null || plantaPreferida.trim().isEmpty()) {
                 throw new DatoInvalidoException("Debe ingresar la planta preferida para el herbívoro.");
             }
-            return (idExistente == null)
-                    ? new EspecieHerbivoro(nombreEspecie.trim(), periodo, peso, plantaPreferida.trim())
-                    : new EspecieHerbivoro(idExistente, nombreEspecie.trim(), periodo, peso, plantaPreferida.trim());
+
+            if (idExistente == null) {
+                return new EspecieHerbivoro(nombreEspecie.trim(), periodo, peso, plantaPreferida.trim());
+            } else {
+                return new EspecieHerbivoro(idExistente, nombreEspecie.trim(), periodo, peso, plantaPreferida.trim());
+            }
         }
 
         throw new DatoInvalidoException("Tipo de especie no válido.");
     }
 
+    /**
+     * Rellena los campos del formulario con los atributos de la especie recibida.
+     */
     private void cargarEspecieEnFormulario(EspecieDinosaurio especie) {
         txtCodigo.setText(especie.getId());
         txtNombreEspecie.setText(especie.getNombreEspecie());
         cbPeriodo.setValue(especie.getPeriodo());
         txtPeso.setText(String.valueOf(especie.getPeso()));
 
+        // Identificamos la subclase para mostrar y completar el campo específico correspondiente
         if (especie instanceof EspecieCarnivoro) {
+            EspecieCarnivoro carnivoro = (EspecieCarnivoro) especie;
             cbTipo.setValue("Carnívoro");
             actualizarCamposPorTipo("Carnívoro");
-            cbPeligrosidad.setValue(((EspecieCarnivoro)especie).getNivelPeligrosidad());
+            cbPeligrosidad.setValue(carnivoro.getNivelPeligrosidad());
             txtPlantaPreferida.clear();
+
         } else if (especie instanceof EspecieHerbivoro) {
+            EspecieHerbivoro herbivoro = (EspecieHerbivoro) especie;
             cbTipo.setValue("Herbívoro");
             actualizarCamposPorTipo("Herbívoro");
-            txtPlantaPreferida.setText(((EspecieHerbivoro)especie).getTipoPlantaPreferida());
+            txtPlantaPreferida.setText(herbivoro.getTipoPlantaPreferida());
             cbPeligrosidad.setValue(null);
         }
-
-        mostrarMensajeInfo("Editando especie ID " + especie.getId() + ". Modifique los campos y presione Actualizar.");
     }
 
+    /**
+     * Controla qué controles específicos son visibles en la fila inferior del formulario.
+     */
     private void actualizarCamposPorTipo(String seleccion) {
         boolean esCarnivoro = "Carnívoro".equals(seleccion);
         boolean esHerbivoro = "Herbívoro".equals(seleccion);
@@ -319,6 +366,9 @@ public class VistaPrincipalController {
         lbPlantaPreferida.setVisible(esHerbivoro);
     }
 
+    /**
+     * Consulta los registros actualizados desde MariaDB y sincroniza GestorParque y la tabla.
+     */
     private void recargarTablaDesdeBD() throws Exception {
         List<EspecieDinosaurio> especiesBD = especieDao.cargarEspecies();
         gestor.getListaEspecies().clear();
@@ -328,7 +378,11 @@ public class VistaPrincipalController {
         listaObservable.setAll(gestor.getListaEspecies());
     }
 
+    /**
+     * Restablece el formulario a su estado inicial y vuelve al modo "nuevo registro".
+     */
     private void limpiarFormulario() {
+        idEnEdicion = null; // Importante: vuelve a modo creación (INSERT)
         tblEspecies.getSelectionModel().clearSelection();
         cbTipo.setValue(null);
         txtCodigo.clear();

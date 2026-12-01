@@ -101,10 +101,11 @@
                 </GridPane>
 
                 <HBox spacing="10">
-                    <Button fx:id="btnAgregarEspecie" onAction="#AgregarEspecie" style="-fx-background-color: #00a19e; -fx-text-fill: white;" text="++ Agregar especie" />
-               <Button fx:id="btnActualizarEspecie" layoutX="10.0" layoutY="10.0" onAction="#ActualizarEspecie" style="-fx-background-color: #2d33eb; -fx-text-fill: white;" text="## Actualizar especie" />
+                    <Button fx:id="btnGuardarEspecie" onAction="#GuardarEspecie" style="-fx-background-color: #00a19e; -fx-text-fill: white;" text="++ Guardar especie" />
+               <Button fx:id="btnActualizarEspecie" layoutX="10.0" layoutY="10.0" onAction="#ActualizarEspecie" style="-fx-background-color: #2d33eb; -fx-text-fill: white;" text="## Editar especie" />
                <Button fx:id="btnEliminarEspecie" layoutX="142.0" layoutY="10.0" onAction="#EliminarEspecie" style="-fx-background-color: #e8056f; -fx-text-fill: white;" text="-- Eliminar especie" />
                 </HBox>
+            <Button fx:id="btnLimpiarFormulario" onAction="#LimpiarFormulario" text="Limpiar formulario" />
                 <VBox prefHeight="200.0" prefWidth="100.0">
                     <children>
                         <Label alignment="CENTER" layoutX="10.0" layoutY="10.0" prefHeight="18.0" prefWidth="370.0" style="-fx-text-fill: #34495e;" text="----------- REGISTROS -----------" wrapText="true" />
