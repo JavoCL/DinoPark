@@ -25,7 +25,7 @@ import java.util.List;
 /**
  * Controlador principal para la vista unificada de DinoPark-Dex.
  * Gestiona la TableView central y el formulario lateral para crear,
- * editar (cargar al formulario y actualizar) y eliminar especies en MariaDB.
+ * editar (cargar al formulario y actualizar) y eliminar especies en MySQL.
  */
 public class VistaPrincipalController {
 
@@ -126,12 +126,12 @@ public class VistaPrincipalController {
         listaObservable = FXCollections.observableArrayList();
         tblEspecies.setItems(listaObservable);
 
-        // Cargar los registros existentes desde MariaDB al arrancar
+        // Cargar los registros existentes desde MySQL al arrancar
         try {
             recargarTablaDesdeBD();
             mostrarMensajeInfo("Sistema listo. Ingrese una nueva especie o seleccione una y presione Editar.");
         } catch (Exception e) {
-            mostrarMensajeError("No se pudieron cargar los datos desde MariaDB: " + e.getMessage());
+            mostrarMensajeError("No se pudieron cargar los datos desde MySQL: " + e.getMessage());
         }
     }
 
@@ -174,7 +174,7 @@ public class VistaPrincipalController {
 
                 recargarTablaDesdeBD();
                 limpiarFormulario();
-                mostrarMensajeExito("¡Nueva especie (" + codigoIngresado + ") registrada correctamente en MariaDB!");
+                mostrarMensajeExito("¡Nueva especie (" + codigoIngresado + ") registrada correctamente en MySQL!");
 
                 // Caso 2: SÍ hay un código en edición -> actualizamos ese registro en la BD (UPDATE)
             } else {
@@ -184,13 +184,13 @@ public class VistaPrincipalController {
 
                 recargarTablaDesdeBD();
                 limpiarFormulario();
-                mostrarMensajeExito("¡Especie (" + codigoActualizado + ") actualizada correctamente en MariaDB!");
+                mostrarMensajeExito("¡Especie (" + codigoActualizado + ") actualizada correctamente en MySQL!");
             }
 
         } catch (DatoInvalidoException e) {
             mostrarMensajeError("Validación: " + e.getMessage());
         } catch (Exception e) {
-            mostrarMensajeError("Error al guardar en MariaDB: " + e.getMessage());
+            mostrarMensajeError("Error al guardar en MySQL: " + e.getMessage());
         }
     }
 
@@ -226,7 +226,7 @@ public class VistaPrincipalController {
 
     /**
      * Botón "-- Eliminar especie" (onAction="#EliminarEspecie").
-     * Elimina directamente de MariaDB la especie seleccionada en la tabla.
+     * Elimina directamente de MySQL la especie seleccionada en la tabla.
      */
     @FXML
     public void EliminarEspecie(ActionEvent event) {
@@ -253,7 +253,7 @@ public class VistaPrincipalController {
         } catch (DatoInvalidoException e) {
             mostrarMensajeError("Validación: " + e.getMessage());
         } catch (Exception e) {
-            mostrarMensajeError("Error al eliminar en MariaDB: " + e.getMessage());
+            mostrarMensajeError("Error al eliminar en MySQL: " + e.getMessage());
         }
     }
 
@@ -389,7 +389,7 @@ public class VistaPrincipalController {
     }
 
     /**
-     * Consulta los registros actualizados desde MariaDB y sincroniza GestorParque y la tabla.
+     * Consulta los registros actualizados desde MySQL y sincroniza GestorParque y la tabla.
      */
     private void recargarTablaDesdeBD() throws Exception {
         List<EspecieDinosaurio> especiesBD = especieDao.cargarEspecies();
